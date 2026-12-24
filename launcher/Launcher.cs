@@ -368,6 +368,9 @@ namespace SttBotLauncher
                         { "guildId", env.Get("DISCORD_GUILD_ID") },
                         { "roleId", env.Get("DM_ROLE_ID") },
                         { "llm", get("LLM_PROVIDER", "claude") },
+                        { "llmModel", env.Get("LLM_MODEL") },
+                        { "llmKey", env.Get("LLM_API_KEY") },
+                        { "llmBaseUrl", env.Get("LLM_BASE_URL") },
                         { "whisperModel", get("WHISPER_MODEL", "large-v3-turbo") },
                         { "silenceMs", get("SILENCE_MS", "1200") },
                     }
@@ -394,7 +397,8 @@ namespace SttBotLauncher
             var map = new Dictionary<string, string>
             {
                 { "token", "DISCORD_TOKEN" }, { "clientId", "DISCORD_CLIENT_ID" }, { "guildId", "DISCORD_GUILD_ID" },
-                { "roleId", "DM_ROLE_ID" }, { "llm", "LLM_PROVIDER" }, { "whisperModel", "WHISPER_MODEL" }, { "silenceMs", "SILENCE_MS" },
+                { "roleId", "DM_ROLE_ID" }, { "llm", "LLM_PROVIDER" }, { "llmModel", "LLM_MODEL" }, { "llmKey", "LLM_API_KEY" }, { "llmBaseUrl", "LLM_BASE_URL" },
+                { "whisperModel", "WHISPER_MODEL" }, { "silenceMs", "SILENCE_MS" },
             };
             foreach (var kv in map)
             {
@@ -403,7 +407,9 @@ namespace SttBotLauncher
                 if ((kv.Key == "clientId" || kv.Key == "guildId" || kv.Key == "roleId") && value != "" && !Regex.IsMatch(value, @"^\d{15,25}$"))
                     throw new UserError("ID không hợp lệ: " + value);
                 if (kv.Key == "silenceMs" && !Regex.IsMatch(value, @"^\d{3,5}$")) throw new UserError("Thời gian im lặng không hợp lệ.");
-                if (kv.Key == "llm" && !Regex.IsMatch(value, "^(claude|gemini|none)$")) throw new UserError("Lựa chọn biên tập không hợp lệ.");
+                if (kv.Key == "llm" && !Regex.IsMatch(value, "^(claude|gemini|openai|gemini-api|openrouter|groq|deepseek|ollama|lmstudio|custom|none)$")) throw new UserError("Lựa chọn biên tập không hợp lệ.");
+                if ((kv.Key == "llmModel" || kv.Key == "llmKey") && Regex.IsMatch(value, @"\s")) throw new UserError("Tên model và API key không được có dấu cách.");
+                if (kv.Key == "llmBaseUrl" && value != "" && !Regex.IsMatch(value, @"^https?://\S+$")) throw new UserError("Địa chỉ API phải bắt đầu bằng http:// hoặc https://.");
                 if (kv.Key == "whisperModel" && !Regex.IsMatch(value, @"^[\w.\-]+$")) throw new UserError("Model không hợp lệ.");
                 env.Set(kv.Value, value);
             }
