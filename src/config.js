@@ -28,6 +28,8 @@ export const config = {
 
   llmProvider: env('LLM_PROVIDER', 'claude'),
   llmModel: env('LLM_MODEL'),
+  llmApiKey: env('LLM_API_KEY'),
+  llmBaseUrl: env('LLM_BASE_URL'),
   llmChunkChars: envInt('LLM_CHUNK_CHARS', 14000),
   llmTimeoutSec: envInt('LLM_TIMEOUT_SEC', 900),
 

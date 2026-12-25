@@ -3,8 +3,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { config, loadGlossary, loadPlayers, readJson, speakerLabel } from './config.js';
+import { API_PROVIDERS, callApi } from './llm-api.js';
 
 const LINE_RE = /^\[\d{2}:\d{2}:\d{2}\]/;
+const SYSTEM_PROMPT =
+  'Bạn là biên tập viên cho các buổi chơi D&D bằng tiếng Việt. Làm đúng yêu cầu trong tin nhắn và chỉ trả về kết quả, không giải thích thêm.';
 
 /** Chạy faster-whisper. onProgress(done, total) được gọi theo từng đoạn audio. */
 export function runStt(sessionDir, { onProgress = () => {}, log = console } = {}) {
@@ -78,7 +81,7 @@ function spawnLlm(prompt) {
       '--no-session-persistence',
       '--disable-slash-commands',
       '--system-prompt',
-      'Bạn là biên tập viên cho các buổi chơi D&D bằng tiếng Việt. Làm đúng yêu cầu trong tin nhắn và chỉ trả về kết quả, không giải thích thêm.',
+      SYSTEM_PROMPT,
     ];
     if (config.llmModel) args.push('--model', config.llmModel);
   } else if (provider === 'gemini') {
@@ -118,17 +121,20 @@ function spawnLlm(prompt) {
 export async function callLlm(prompt, { log = console, retries = 1 } = {}) {
   for (let attempt = 0; ; attempt += 1) {
     try {
+      if (API_PROVIDERS[config.llmProvider]) return stripFences(await callApi(prompt, SYSTEM_PROMPT));
       return await spawnLlm(prompt);
     } catch (err) {
-      if (/401|authenticat|API key|not logged in|login/i.test(err.message)) {
+      if (err.fatal) throw err;
+      if (!API_PROVIDERS[config.llmProvider] && /401|authenticat|API key|not logged in|login/i.test(err.message)) {
         throw new Error(
           `${config.llmProvider} chưa đăng nhập được (${err.message.trim().slice(0, 200)}). ` +
             'Chạy "claude auth login" trong terminal, hoặc tạo token bằng "claude setup-token" rồi điền CLAUDE_OAUTH_TOKEN trong .env.',
         );
       }
-      if (attempt >= retries) throw err;
-      log.warn(`[llm] lỗi, thử lại sau 20 giây: ${err.message}`);
-      await new Promise((r) => setTimeout(r, 20_000));
+      if (attempt >= (err.rateLimited ? 4 : retries)) throw err; // gói miễn phí hay giới hạn số lần gọi mỗi phút
+      const waitMs = err.retryAfterMs ?? 20_000;
+      log.warn(`[llm] lỗi, thử lại sau ${Math.ceil(waitMs / 1000)} giây: ${err.message}`);
+      await new Promise((r) => setTimeout(r, waitMs));
     }
   }
 }

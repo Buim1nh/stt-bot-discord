@@ -438,14 +438,40 @@ function sttCheck() {
   </div>`;
 }
 
+// Tên các LLM viết recap, khớp với LLM_PROVIDER trong .env
+const LLMS = {
+  claude: 'Claude (gói Pro)',
+  gemini: 'Gemini CLI',
+  openai: 'OpenAI',
+  'gemini-api': 'Gemini API',
+  openrouter: 'OpenRouter',
+  groq: 'Groq',
+  deepseek: 'DeepSeek',
+  ollama: 'Ollama (chạy trên máy)',
+  lmstudio: 'LM Studio (chạy trên máy)',
+  custom: 'Dịch vụ khác (chuẩn OpenAI)',
+  none: 'Tắt',
+};
+const llmIsApi = (llm) => !['claude', 'gemini', 'none'].includes(llm);
+const llmIsLocal = (llm) => llm === 'ollama' || llm === 'lmstudio';
+
 function claudeCheck() {
   const c = S.app.claude;
-  const llm = cfg().llm;
+  const { llm, llmModel, llmKey, llmBaseUrl } = cfg();
   if (llm === 'none') {
     return `<div class="card check">
       <div class="check-head"><div class="check-icon">${icon('sparkles')}</div><div><h3>Viết recap bằng AI</h3><div class="sub">Đang tắt</div></div></div>
       <p>Bot chỉ làm transcript thô, không viết recap. Bật lại trong Cài đặt.</p>
       <div class="check-foot"><span class="pill">Tắt</span><button class="btn btn--sm btn--ghost" data-action="nav" data-page="settings">Cài đặt</button></div>
+    </div>`;
+  }
+  if (llm !== 'claude') {
+    const name = LLMS[llm] || llm;
+    const ready = !llmIsApi(llm) || (llmModel && (llm === 'custom' ? llmBaseUrl : llmIsLocal(llm) || llmKey));
+    return `<div class="card check ${ready ? 'check--ok' : 'check--todo'}">
+      <div class="check-head"><div class="check-icon">${icon('sparkles')}</div><div><h3>Viết recap bằng AI</h3><div class="sub">${esc(name)}</div></div></div>
+      <p>${ready ? `Biên tập transcript, viết recap cho cả nhóm và ghi chú riêng cho DM${llmModel ? ` bằng model <b>${esc(llmModel)}</b>` : ''}.` : 'Còn thiếu model, API key hoặc địa chỉ API. Điền nốt trong Cài đặt.'}</p>
+      <div class="check-foot"><span class="pill ${ready ? 'pill--ok' : 'pill--warn'}">${ready ? 'Đã chọn' : 'Chưa xong'}</span><button class="btn btn--sm ${ready ? 'btn--ghost' : 'btn--primary'}" data-action="nav" data-page="settings">Cài đặt</button></div>
     </div>`;
   }
   if (c.installed && c.loggedIn) {
@@ -866,12 +892,17 @@ function pageSettings() {
 
     <div class="section-title"><h2>Biên tập bằng AI</h2></div>
     <div class="card settings">
-      <div class="setting"><div><h3>Viết recap và ghi chú</h3><p>Claude sửa lỗi transcript, viết recap cho cả nhóm và ghi chú NPC, quest, loot cho DM.</p></div>
-        <div class="control"><div class="segmented">
-          <button class="${c.llm === 'claude' ? 'on' : ''}" data-action="setSetting" data-key="llm" data-value="claude">Claude</button>
-          ${c.llm === 'gemini' ? '<button class="on">Gemini</button>' : ''}
-          <button class="${c.llm === 'none' ? 'on' : ''}" data-action="setSetting" data-key="llm" data-value="none">Tắt</button>
-        </div></div></div>
+      <div class="setting"><div><h3>Viết recap và ghi chú</h3><p>AI sửa lỗi transcript, viết recap cho cả nhóm và ghi chú NPC, quest, loot cho DM.</p></div>
+        <div class="control"><select class="select" data-setting="llm">
+          ${Object.entries(LLMS).map(([id, name]) => `<option value="${id}" ${id === c.llm ? 'selected' : ''}>${name}</option>`).join('')}
+        </select></div></div>
+      ${llmIsApi(c.llm) ? `
+      <div class="setting"><div><h3>Model</h3><p>Đúng tên model của dịch vụ đó.${llmIsLocal(c.llm) ? ' Nhớ tăng context length trong phần mềm, không thì model chỉ đọc được một khúc của buổi chơi.' : ''}</p></div>
+        <div class="control"><input class="input input--mono" data-setting="llmModel" value="${esc(c.llmModel)}" autocomplete="off" spellcheck="false"></div></div>
+      ${llmIsLocal(c.llm) ? '' : `<div class="setting"><div><h3>API key</h3><p>Lưu trong file .env trên máy này, chỉ gửi cho dịch vụ đã chọn.</p></div>
+        <div class="control"><input class="input input--mono" type="password" data-setting="llmKey" value="${esc(c.llmKey)}" autocomplete="off" spellcheck="false"></div></div>`}
+      ${llmIsLocal(c.llm) || c.llm === 'custom' ? `<div class="setting"><div><h3>Địa chỉ API</h3><p>${c.llm === 'custom' ? 'Phần đứng trước /chat/completions.' : 'Bỏ trống nếu phần mềm chạy trên máy này.'}</p></div>
+        <div class="control"><input class="input input--mono" data-setting="llmBaseUrl" value="${esc(c.llmBaseUrl)}" placeholder="${{ ollama: 'http://localhost:11434/v1', lmstudio: 'http://localhost:1234/v1' }[c.llm] || 'https://…/v1'}" autocomplete="off" spellcheck="false"></div></div>` : ''}` : ''}
       ${c.llm === 'claude' ? `<div class="setting"><div><h3>Tài khoản Claude</h3><p>${S.app.claude.loggedIn ? `Đang dùng <b>${esc(S.app.claude.email)}</b>${S.app.claude.plan ? ' (' + esc(S.app.claude.plan) + ')' : ''}.` : S.app.claude.installed ? 'Chưa đăng nhập.' : 'Chưa cài Claude Code.'}</p></div>
         <div class="control"><button class="btn" data-action="${S.app.claude.installed ? 'loginClaude' : 'installClaude'}">${S.app.claude.installed ? (S.app.claude.loggedIn ? 'Đổi tài khoản' : 'Đăng nhập') : 'Cài Claude Code'}</button></div></div>` : ''}
     </div>
@@ -888,7 +919,10 @@ function pageSettings() {
 }
 
 async function saveSetting(key, value) {
-  const res = await run(null, () => call('saveConfig', { [key]: value }));
+  const change = { [key]: value };
+  // Đổi dịch vụ thì bỏ key cũ, kẻo gửi key của bên này cho bên kia
+  if (key === 'llm') Object.assign(change, { llmModel: '', llmKey: '', llmBaseUrl: '' });
+  const res = await run(null, () => call('saveConfig', change));
   if (!res) return;
   S.app = res;
   if (key === 'guildId') {
@@ -897,7 +931,8 @@ async function saveSetting(key, value) {
   }
   if (bot().state === 'online') toast('Đã lưu. Tắt và bật lại bot để áp dụng.', 'info');
   else toast('Đã lưu.', 'ok');
-  if (S.page === 'settings') render();
+  // Ô nhập chữ thì không vẽ lại trang, kẻo mất chữ đang gõ ở ô kế tiếp
+  if (S.page === 'settings' && !['llmModel', 'llmKey', 'llmBaseUrl'].includes(key)) render();
 }
 
 // ---------- Trang Nhật ký ----------
@@ -1067,7 +1102,7 @@ function wizComponents() {
     lead: 'Mỗi thứ chỉ cài một lần. Phần nhận dạng giọng nói tải khá lâu, cứ để nó chạy, bạn có thể bấm Tiếp tục.',
     body: `<div class="mini-card"><div class="check-icon">${icon('wave')}</div>${sttBody}</div>
       <div class="mini-card"><div class="check-icon">${icon('sparkles')}</div>
-        <div class="grow"><b>Claude viết recap</b><small>${c.loggedIn ? 'Đã đăng nhập ' + esc(c.email) : c.installed ? 'Đã cài, cần đăng nhập tài khoản Claude Pro.' : 'Cần gói Claude Pro. Không có thì bỏ qua, bot vẫn làm transcript.'}</small></div>
+        <div class="grow"><b>Claude viết recap</b><small>${c.loggedIn ? 'Đã đăng nhập ' + esc(c.email) : c.installed ? 'Đã cài, cần đăng nhập tài khoản Claude Pro.' : 'Cần gói Claude Pro. Không có thì bỏ qua, bot vẫn làm transcript; hoặc chọn AI khác trong Cài đặt.'}</small></div>
         ${c.loggedIn ? '<span class="pill pill--ok">Xong</span>' : `<button class="btn" data-action="${c.installed ? 'loginClaude' : 'installClaude'}">${c.installed ? 'Đăng nhập' : icon('download') + 'Cài đặt'}</button>`}</div>`,
     foot: `${back(2)}<button class="btn btn--primary btn--lg" data-action="wizGo" data-step="4">Tiếp tục${icon('arrowRight')}</button>`,
   };

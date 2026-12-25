@@ -80,7 +80,23 @@ Cả hai bước đều có cache. Nếu bị ngắt giữa chừng, chạy lạ
 - **Lọc tiếng ồn**: đoạn nhỏ hơn giọng trung bình của người đó 25 dB thì bị bỏ qua. Mất câu nói nhỏ thì tăng `NOISE_GATE_DB`, còn lẫn tiếng ồn thì giảm, `0` là tắt. Đổi xong xoá `transcripts.jsonl` của session rồi chạy lại `/process`.
 - **Giọng văn recap**: sửa thẳng các file trong `prompts/`.
 - **Cắt đoạn**: `SILENCE_MS` là thời gian im lặng để cắt sang đoạn mới. Ai hay ngắt quãng khi nói thì tăng lên 1500–2000.
-- **Hết hạn mức Claude Pro**: đợi hạn mức hồi lại rồi chạy `npm.cmd run llm`, cache sẽ giữ phần đã làm. Hoặc đặt `LLM_PROVIDER=gemini` nếu đã cài và đăng nhập Gemini CLI.
+- **Hết hạn mức Claude Pro**: đợi hạn mức hồi lại rồi chạy `npm.cmd run llm`, cache sẽ giữ phần đã làm. Hoặc đổi sang LLM khác như bên dưới.
+
+## Dùng LLM khác ngoài Claude
+
+Đặt trong `.env` (hoặc chọn trong **Cài đặt** của app):
+
+| `LLM_PROVIDER` | Cần thêm |
+|---|---|
+| `claude` | Claude Code đã đăng nhập gói Pro (mặc định) |
+| `gemini` | Gemini CLI đã cài và đăng nhập |
+| `openai`, `gemini-api`, `openrouter`, `groq`, `deepseek` | `LLM_API_KEY` và `LLM_MODEL` |
+| `ollama`, `lmstudio` | `LLM_MODEL`, và phần mềm đó đang mở. Transcript không ra khỏi máy |
+| `custom` | `LLM_BASE_URL` và `LLM_MODEL`, cho dịch vụ khác theo chuẩn `/chat/completions` của OpenAI |
+| `none` | Không cần gì, chỉ làm transcript thô |
+
+- **Ollama và LM Studio**: tăng context length trong phần cài đặt của phần mềm. Trên card dưới 24GB, Ollama mặc định chỉ đọc 4k token và lặng lẽ bỏ phần còn lại, recap sẽ thiếu mà không báo lỗi. Cả buổi chơi dài cần khoảng 64k trở lên.
+- **Gói miễn phí** thường giới hạn số token mỗi phút. Bot tự chờ rồi thử lại, nhưng bước viết recap gửi cả buổi trong một lần nên buổi dài có thể vượt giới hạn.
 
 ## Đóng gói bộ cài Windows
 
@@ -103,5 +119,5 @@ Bộ cài không chứa Python hay model. Lần đầu bấm cài, app dùng `uv
 
 ## Lưu ý
 - Bot chỉ ghi khi có lệnh `/record start` và luôn thông báo công khai trong kênh. Hãy xin phép cả nhóm trước khi dùng.
-- Audio và transcript chỉ lưu trên máy này. Phần transcript sẽ được gửi cho Claude để biên tập.
+- Audio và transcript chỉ lưu trên máy này. Phần transcript sẽ được gửi cho LLM đã chọn để biên tập (Claude nếu không đổi); `ollama` và `lmstudio` thì xử lý ngay trên máy.
 - `claude -p` dùng gói Pro cho mục đích cá nhân. Nếu sau này bot phục vụ nhiều server hay người khác thì nên chuyển sang API key.

@@ -29,7 +29,7 @@ Lần đầu mở app, trình hướng dẫn sẽ dẫn bạn qua từng bước
 
 **Cài thành phần.**
 - *Nhận dạng giọng nói*: bấm **Cài đặt**. App sẽ tải khoảng 4GB (2GB nếu máy không có card NVIDIA), mất 10 đến 30 phút. Trong lúc đó bạn vẫn dùng app bình thường được, nhưng đừng tắt app.
-- *Claude viết recap*: bấm **Cài đặt**, một cửa sổ đen sẽ mở ra và tự cài. Xong thì bấm **Đăng nhập** và đăng nhập tài khoản Claude của bạn trên trình duyệt.
+- *Claude viết recap*: bấm **Cài đặt**, một cửa sổ đen sẽ mở ra và tự cài. Xong thì bấm **Đăng nhập** và đăng nhập tài khoản Claude của bạn trên trình duyệt. Muốn dùng AI khác (OpenAI, Gemini, Groq, Ollama...) thì bỏ qua thẻ này và chọn trong **Cài đặt → Biên tập bằng AI**.
 
 **Xong.** Bấm **Bật bot ngay**.
 
@@ -65,4 +65,4 @@ Vào **Settings → Apps → Installed apps**, tìm **STT Bot DnD** và bấm **
 
 ## Lưu ý về quyền riêng tư
 
-Audio và transcript chỉ nằm trên máy bạn. Riêng phần transcript sẽ được gửi cho Claude để biên tập nếu bạn bật tính năng viết recap. Hãy xin phép cả nhóm trước khi ghi âm.
+Audio và transcript chỉ nằm trên máy bạn. Riêng phần transcript sẽ được gửi cho AI bạn chọn (mặc định là Claude) nếu bật tính năng viết recap; chọn Ollama hoặc LM Studio thì không gửi đi đâu. Hãy xin phép cả nhóm trước khi ghi âm.
