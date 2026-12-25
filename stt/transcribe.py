@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
 import sys
@@ -24,15 +25,27 @@ ROOT = Path(__file__).resolve().parent.parent
 HALLUCINATIONS = [
     r"hãy subscribe",
     r"đăng ký kênh",
-    r"cảm ơn các bạn đã (theo dõi|xem)",
+    r"cảm ơn các bạn đã (theo dõi|xem|lắng nghe)",
+    r"hẹn gặp lại các bạn trong (những )?video",
+    r"không bỏ lỡ những video",
     r"ghiền mì gõ",
     r"like và share",
     r"bấm chuông",
     r"phụ đề (bởi|được)",
     r"subtitles? by",
     r"thanks for watching",
+    r"closed caption",
 ]
 HALLUCINATION_RE = re.compile("|".join(HALLUCINATIONS), re.IGNORECASE)
+
+# Câu mồi cho từng ngôn ngữ, và phần giới thiệu tên riêng (chỉ thêm khi có tên: "Tên riêng: ." để trống
+# thì Whisper đọc lại chính câu mồi khi gặp tiếng ồn)
+PROMPTS = {
+    "vi": ("Buổi chơi Dungeons & Dragons bằng tiếng Việt.", " Tên riêng: "),
+    "en": ("A Dungeons & Dragons session.", " Names: "),
+}
+
+NOISE_FLOOR_DB = -60.0  # nhỏ hơn mức này thì chắc chắn không phải giọng nói, kể cả người có mic rất nhỏ
 
 
 def load_env() -> dict[str, str]:
@@ -81,8 +94,8 @@ def speaker_label(user_id: str, players: dict, speakers: dict) -> str:
     return f"{p['character']} ({p['name']})" if p.get("character") else p["name"]
 
 
-def build_initial_prompt(players: dict) -> str:
-    """Prompt mồi cho Whisper: câu tiếng Việt + tên riêng, giúp nhận đúng tên NPC/nhân vật."""
+def build_initial_prompt(players: dict, language: str = "vi") -> str:
+    """Prompt mồi cho Whisper: một câu giới thiệu + tên riêng, giúp nhận đúng tên NPC/nhân vật."""
     # Tên nhân vật PC trước, vì prompt bị cắt ở khoảng 700 ký tự
     names: list[str] = [p.get("character", "") for p in players.values()]
     glossary = ROOT / "config" / "glossary.txt"
@@ -92,7 +105,8 @@ def build_initial_prompt(players: dict) -> str:
             if line and not line.startswith("#"):
                 names.append(line)
     names = list(dict.fromkeys(n for n in names if n and n != "DM"))
-    prompt = "Buổi chơi Dungeons & Dragons bằng tiếng Việt. Tên riêng: " + ", ".join(names) + "."
+    intro, label = PROMPTS.get(language, PROMPTS["vi"])
+    prompt = intro + (label + ", ".join(names) + "." if names else "")
     return prompt[:700]  # Whisper chỉ nhận khoảng 224 token cho prompt
 
 
@@ -155,18 +169,54 @@ def decode_audio(path: Path, sampling_rate: int = 16000):
     return np.concatenate(chunks).astype(np.float32) / 32768.0
 
 
-def transcribe_one(model, path: Path, env: dict, initial_prompt: str) -> dict:
+def to_db(energy: float, samples: int) -> float:
+    return 10 * math.log10(energy / samples + 1e-12) if samples else -120.0
+
+
+def measure_loudness(session_dir: Path, segments: list[dict], gate_db: float) -> tuple[dict, dict]:
+    """Độ to (dB) của từng đoạn, và ngưỡng tiếng ồn của từng người nói.
+
+    Mỗi người một loại mic nên ngưỡng tính theo giọng của chính họ: thấp hơn mức trung bình gate_db.
+    """
+    levels: dict[str, float] = {}
+    totals: dict[str, list] = {}
+    for seg in segments:
+        try:
+            audio = decode_audio(session_dir / seg["file"])
+        except Exception:  # noqa: BLE001 - file hỏng thì để bước chép lời báo lỗi
+            continue
+        energy = float(audio @ audio)
+        levels[seg["file"]] = to_db(energy, audio.size)
+        total = totals.setdefault(seg["userId"], [0.0, 0])
+        total[0] += energy
+        total[1] += audio.size
+    limits = {user: max(to_db(*total) - gate_db, NOISE_FLOOR_DB) for user, total in totals.items()}
+    return levels, limits
+
+
+def pick_language(model, audio, languages: list[str]) -> str | None:
+    """Chọn ngôn ngữ cho một đoạn, chỉ trong các ngôn ngữ đã khai báo."""
+    if len(languages) < 2:
+        return languages[0] if languages else None
+    _best, _prob, chances = model.detect_language(audio)
+    chances = dict(chances)
+    return max(languages, key=lambda lang: chances.get(lang, 0.0))
+
+
+def transcribe_one(model, path: Path, env: dict, languages: list[str], prompts: dict[str, str]) -> dict:
     audio = decode_audio(path)
     if audio.size < 16000 * 0.3:
         return {"text": "", "parts": []}
+    language = pick_language(model, audio, languages)
     segments, _info = model.transcribe(
         audio,
-        language=env.get("WHISPER_LANGUAGE", "vi") or None,
+        language=language,
         beam_size=int(env.get("WHISPER_BEAM_SIZE", "5")),
         vad_filter=True,
         vad_parameters={"min_silence_duration_ms": 500},
-        initial_prompt=initial_prompt,
+        initial_prompt=prompts.get(language, prompts["vi"]),
         condition_on_previous_text=False,  # đoạn ngắn rời nhau, tránh lặp câu
+        temperature=[0.0, 0.2, 0.4],  # thử thêm nữa chỉ tốn thời gian: đoạn khó tới mức đó là tiếng ồn
         no_speech_threshold=0.6,
     )
     parts = []
@@ -174,12 +224,12 @@ def transcribe_one(model, path: Path, env: dict, initial_prompt: str) -> dict:
         text = seg.text.strip()
         if not text:
             continue
-        if seg.no_speech_prob > 0.8 and seg.avg_logprob < -1.0:
+        if seg.avg_logprob < -1.0:  # đã thử lại mà Whisper vẫn không chắc: câu bịa từ tiếng ồn
             continue
         if HALLUCINATION_RE.search(text):
             continue
         parts.append({"start": round(seg.start, 2), "end": round(seg.end, 2), "text": text})
-    return {"text": " ".join(p["text"] for p in parts), "parts": parts}
+    return {"text": " ".join(p["text"] for p in parts), "parts": parts, "language": language}
 
 
 def write_raw_markdown(session_dir: Path, meta: dict, results: list[dict], players: dict) -> Path:
@@ -233,22 +283,35 @@ def main() -> int:
     if todo:
         setup_cuda_dlls()
         model = load_model(env)
-        initial_prompt = build_initial_prompt(players)
+        languages = [x.strip() for x in env.get("WHISPER_LANGUAGE", "vi").split(",") if x.strip()]
+        prompts = {lang: build_initial_prompt(players, lang) for lang in PROMPTS}
+        gate_db = float(env.get("NOISE_GATE_DB") or 25)
+        levels, limits = measure_loudness(session_dir, segments, gate_db) if gate_db > 0 else ({}, {})
+        noise = 0
         t0 = time.time()
         with cache_file.open("a", encoding="utf-8") as cache:
             for i, seg in enumerate(todo, 1):
                 audio = session_dir / seg["file"]
+                level = levels.get(seg["file"])
                 try:
-                    result = transcribe_one(model, audio, env, initial_prompt)
+                    if level is not None and level < limits[seg["userId"]]:
+                        noise += 1
+                        result = {"text": "", "parts": [], "noise": True}
+                    else:
+                        result = transcribe_one(model, audio, env, languages, prompts)
                 except Exception as err:  # noqa: BLE001 - một file hỏng không được làm dừng cả session
                     print(f"Lỗi ở {seg['file']}: {err}", flush=True)
                     result = {"text": "", "parts": [], "error": str(err)}
                 item = {**seg, **result}
+                if level is not None:
+                    item["db"] = round(level, 1)
                 if "error" not in item:
                     done[seg["file"]] = item
                 cache.write(json.dumps(item, ensure_ascii=False) + "\n")
                 cache.flush()
                 print(f"PROGRESS {i}/{len(todo)}", flush=True)
+        if noise:
+            print(f"Bỏ {noise} đoạn quá nhỏ so với giọng người nói (tiếng ồn). Mất câu thật thì tăng NOISE_GATE_DB.", flush=True)
         print(f"Xong STT trong {time.time() - t0:.0f} giây.", flush=True)
 
     out = write_raw_markdown(session_dir, meta, list(done.values()), players)

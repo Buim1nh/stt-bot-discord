@@ -76,6 +76,8 @@ Cả hai bước đều có cache. Nếu bị ngắt giữa chừng, chạy lạ
 
 ## Tinh chỉnh
 - **Độ chính xác STT**: trong `.env` đổi `WHISPER_MODEL=large-v3`. Bản này chính xác hơn, chậm hơn khoảng 2 lần và dùng khoảng 3GB VRAM.
+- **Bàn chơi nói lẫn Anh Việt**: đặt `WHISPER_LANGUAGE=vi,en`. Mỗi đoạn được chọn một ngôn ngữ, câu tiếng Anh được giữ nguyên thay vì bị dịch.
+- **Lọc tiếng ồn**: đoạn nhỏ hơn giọng trung bình của người đó 25 dB thì bị bỏ qua. Mất câu nói nhỏ thì tăng `NOISE_GATE_DB`, còn lẫn tiếng ồn thì giảm, `0` là tắt. Đổi xong xoá `transcripts.jsonl` của session rồi chạy lại `/process`.
 - **Giọng văn recap**: sửa thẳng các file trong `prompts/`.
 - **Cắt đoạn**: `SILENCE_MS` là thời gian im lặng để cắt sang đoạn mới. Ai hay ngắt quãng khi nói thì tăng lên 1500–2000.
 - **Hết hạn mức Claude Pro**: đợi hạn mức hồi lại rồi chạy `npm.cmd run llm`, cache sẽ giữ phần đã làm. Hoặc đặt `LLM_PROVIDER=gemini` nếu đã cài và đăng nhập Gemini CLI.
