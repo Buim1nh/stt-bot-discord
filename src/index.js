@@ -3,7 +3,7 @@ import path from 'node:path';
 import { AttachmentBuilder, Client, Events, GatewayIntentBits, MessageFlags } from 'discord.js';
 import { config, optOut } from './config.js';
 import { SessionRecorder } from './recorder.js';
-import { resolveSessionDir, runLlm, runStt } from './pipeline.js';
+import { findRecap, resolveSessionDir, runLlm, runStt } from './pipeline.js';
 
 if (!config.token) {
   console.error('Thiếu DISCORD_TOKEN trong .env (copy từ .env.example)');
@@ -160,6 +160,18 @@ client.on(Events.InteractionCreate, async (interaction) => {
         }
         await interaction.reply(`Đã xếp hàng xử lý session \`${path.basename(dir)}\`.`);
         processSession(dir, interaction.channel);
+        return;
+      }
+      case 'recap': {
+        const id = interaction.options.getString('session')?.trim();
+        const file = findRecap(id);
+        if (!file) {
+          return interaction.reply({ content: id ? `Không có recap của session \`${id}\`.` : 'Chưa có buổi nào có recap.', ...ephemeral });
+        }
+        const parts = splitMessage(fs.readFileSync(file, 'utf8'));
+        const files = parts.length > 4 ? [new AttachmentBuilder(file)] : []; // recap dài thì kèm bản đầy đủ
+        await interaction.reply({ content: parts[0], files });
+        for (const part of parts.slice(1, 4)) await interaction.followUp(part);
         return;
       }
       case 'optout':

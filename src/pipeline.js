@@ -249,6 +249,18 @@ export function latestSessionDir() {
   return dirs.length ? path.join(config.sessionsDir, dirs.at(-1)) : null;
 }
 
+/** File recap.md của một session, hoặc của session mới nhất đã có recap. */
+export function findRecap(id) {
+  if (!fs.existsSync(config.sessionsDir)) return null;
+  const ids = fs.readdirSync(config.sessionsDir).sort().reverse(); // chỉ tìm trong danh sách này nên id lạ không trỏ ra ngoài được
+  return (
+    ids
+      .filter((name) => !id || name === id)
+      .map((name) => path.join(config.sessionsDir, name, 'recap.md'))
+      .find((file) => fs.existsSync(file)) ?? null
+  );
+}
+
 export function resolveSessionDir(idOrPath) {
   if (!idOrPath) return latestSessionDir();
   if (fs.existsSync(idOrPath)) return path.resolve(idOrPath);

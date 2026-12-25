@@ -57,6 +57,7 @@ npm.cmd start
 | `/record status` | Xem đã ghi bao lâu, bao nhiêu đoạn, những ai đã nói. |
 | `/record stop` | Dừng ghi, rời kênh, xử lý rồi đăng recap. Thêm `process:False` nếu muốn để xử lý sau. |
 | `/process session:<mã>` | Chạy lại STT + LLM cho một session (bỏ trống = session mới nhất). |
+| `/recap` | Đăng lại recap buổi trước để cả nhóm nhớ lại trước khi chơi. Thêm `session:<mã>` để xem buổi khác. |
 | `/optout` / `/optin` | Người chơi tự tắt/bật việc ghi giọng của mình. |
 
 Xử lý bằng tay, không cần bot:
