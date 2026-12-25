@@ -226,6 +226,8 @@ def transcribe_one(model, path: Path, env: dict, languages: list[str], prompts: 
             continue
         if seg.avg_logprob < -1.0:  # đã thử lại mà Whisper vẫn không chắc: câu bịa từ tiếng ồn
             continue
+        if seg.compression_ratio > 2.4:  # lặp đi lặp lại một chữ: cũng là câu bịa, mà avg_logprob lại cao
+            continue
         if HALLUCINATION_RE.search(text):
             continue
         parts.append({"start": round(seg.start, 2), "end": round(seg.end, 2), "text": text})
